@@ -1,0 +1,45 @@
+@api = http://localhost:5080
+# Paste the output of:  dotnet run -- token you@example.com <password>
+@token = eyJhbGciOiJFZERTQSIsImtpZCI6IjdhNjgwNmMwLTkwZjItNDAwYS1hN2I5LTc3MjcyMjcxOGRlYyJ9.eyJpYXQiOjE3OTM2Mjg1NjcsIm5hbWUiOiJTdGVmYW4iLCJlbWFpbCI6InN0ZWZhbkB0dm9qbWFpbC5jb20iLCJlbWFpbFZlcmlmaWVkIjpmYWxzZSwiY3JlYXRlZEF0IjoiMjAyNi0xMS0wMlQxNDowOToyNy42NTlaIiwidXBkYXRlZEF0IjoiMjAyNi0xMS0wMlQxNDowOToyNy42NTlaIiwicm9sZSI6ImF1dGhlbnRpY2F0ZWQiLCJiYW5uZWQiOmZhbHNlLCJiYW5SZWFzb24iOm51bGwsImJhbkV4cGlyZXMiOm51bGwsImlkIjoiNmVlZjk0OWMtZTI1MC00YTcyLWJiN2QtNjZjZDQ3ZjE5MWU4Iiwic3ViIjoiNmVlZjk0OWMtZTI1MC00YTcyLWJiN2QtNjZjZDQ3ZjE5MWU4IiwiZXhwIjoxNzkzNjI5NDY3LCJpc3MiOiJodHRwczovL2VwLXdlYXRoZXJlZC1mcm9nLWJhYjIyOXBmLm5lb25hdXRoLmMtOC5ldS1jZW50cmFsLTEuYXdzLm5lb24udGVjaCIsImF1ZCI6Imh0dHBzOi8vZXAtd2VhdGhlcmVkLWZyb2ctYmFiMjI5cGYubmVvbmF1dGguYy04LmV1LWNlbnRyYWwtMS5hd3MubmVvbi50ZWNoIn0.bt-wMN6kd9HbGzsx9sNA2bkP0HZVvCjU6WcwKNyWcQ_AnycZ25BCm8lS-4zMDn-Fhu5iFggkusKXdZE6PnKNCQ
+
+### Create a note
+POST {{api}}/notes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "title": "Deployment", "content": "We decided to deploy on Fridays only after 10am, with a rollback plan." }
+
+### My notes
+GET {{api}}/notes
+Authorization: Bearer {{token}}
+
+### Who am I (claims from the Neon JWT)
+GET {{api}}/me
+Authorization: Bearer {{token}}
+
+### Attach a file (replace NOTE_ID)
+POST {{api}}/notes/NOTE_ID/attachment
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=b
+
+--b
+Content-Disposition: form-data; name="file"; filename="deploy-plan.pdf"
+Content-Type: application/pdf
+
+< ./sample/deploy-plan.pdf
+--b--
+
+### Download the attachment
+GET {{api}}/notes/NOTE_ID/attachment
+Authorization: Bearer {{token}}
+
+### Ask my notes (AI Gateway)
+POST {{api}}/ask
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "question": "What did I decide about the deployment?" }
+
+### Something terrible (run on the BRANCH only)
+DELETE {{api}}/notes
+Authorization: Bearer {{token}}

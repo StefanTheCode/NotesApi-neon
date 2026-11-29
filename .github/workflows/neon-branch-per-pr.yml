@@ -1,0 +1,87 @@
+# Every pull request gets its own Neon branch: a copy-on-write copy of production
+# (data, Neon Auth users, Object Storage view) -> migrations -> schema diff -> tests -> deleted on close.
+# NEON_API_KEY (secret) + NEON_PROJECT_ID (variable) are added by the Neon GitHub integration.
+name: Neon branch per PR
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+  pull-requests: write   # schema-diff-action posts a comment on the PR
+
+env:
+  BRANCH: preview/pr-${{ github.event.number }}
+
+jobs:
+  preview:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Safety net: even if nobody closes the PR, the branch deletes itself in 7 days
+      - name: Expiration date
+        run: echo "EXPIRES_AT=$(date -u --date '+7 days' +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+
+      # 1. A branch for this PR - copied from production in seconds (re-runs just reuse it)
+      - name: Create Neon branch
+        id: neon
+        uses: neondatabase/create-branch-action@v6
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch_name: ${{ env.BRANCH }}
+          parent_branch: production
+          expires_at: ${{ env.EXPIRES_AT }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # 2. This PR's EF Core migrations - on the PR branch, DIRECT (non-pooled) URL
+      - name: EF Core migrations on the PR branch
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.14
+          dotnet ef database update --project NotesApi
+
+      # 3. Neon comments on the PR: what this migration really changed vs production
+      - name: Schema diff comment
+        uses: neondatabase/schema-diff-action@v1
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          compare_branch: ${{ env.BRANCH }}
+          base_branch: production
+
+  tests:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # 4. Integration tests: the xUnit fixture creates its own throwaway branch, migrates, tests, deletes
+      - name: Integration tests on a fresh Neon branch
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_PARENT_BRANCH: production
+        run: dotnet test NotesApi.slnx
+
+  cleanup:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      # 5. PR merged or closed -> the branch is gone
+      - name: Delete Neon branch
+        uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch: ${{ env.BRANCH }}
