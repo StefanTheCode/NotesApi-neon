@@ -7,7 +7,7 @@ namespace NotesApi.Tests;
 public class NotesTests(NeonBranchFixture neon) : IClassFixture<NeonBranchFixture>
 {
     [Fact]
-    public async Task Branch_starts_with_production_data()
+    public async Task Migration_keeps_existing_production_notes()
     {
         await using var db = neon.CreateDb();
 
@@ -15,6 +15,21 @@ public class NotesTests(NeonBranchFixture neon) : IClassFixture<NeonBranchFixtur
         var notes = await db.Notes.Where(n => n.UserId != "test-user").ToListAsync();
 
         Assert.NotEmpty(notes);
+        Assert.All(notes, n => Assert.False(n.IsPinned));   // new column, safe default
+    }
+
+    [Fact]
+    public async Task Pinned_notes_come_first()
+    {
+        await using var db = neon.CreateDb();
+        db.Notes.AddRange(
+            NewNote("test-user", "older, pinned", pinned: true, minutesAgo: 60),
+            NewNote("test-user", "newer, not pinned", pinned: false, minutesAgo: 1));
+        await db.SaveChangesAsync();
+
+        var titles = await NotesQueries.ForUser(db, "test-user").Select(n => n.Title).ToListAsync();
+
+        Assert.Equal(["older, pinned", "newer, not pinned"], titles);
     }
 
     [Fact]
@@ -42,12 +57,13 @@ public class NotesTests(NeonBranchFixture neon) : IClassFixture<NeonBranchFixtur
             Assert.NotEqual(0, await db.Notes.CountAsync());
     }
 
-    internal static Note NewNote(string user, string title, int minutesAgo = 0) => new()
+    internal static Note NewNote(string user, string title, bool pinned = false, int minutesAgo = 0) => new()
     {
         Id = Guid.NewGuid(),
         UserId = user,
         Title = title,
         Content = "test",
+        IsPinned = pinned,
         CreatedAt = DateTime.UtcNow.AddMinutes(-minutesAgo)
     };
 }
