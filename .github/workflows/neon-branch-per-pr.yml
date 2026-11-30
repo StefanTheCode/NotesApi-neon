@@ -46,6 +46,7 @@ jobs:
           DATABASE_URL: ${{ steps.neon.outputs.db_url }}
         run: |
           dotnet tool install --global dotnet-ef --version 10.0.14
+          dotnet restore NotesApi
           dotnet ef database update --project NotesApi
 
       # 3. Neon comments on the PR: what this migration really changed vs production
